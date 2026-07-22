@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ship Shared App"
+  short_description: "Build and ship stable shared-app releases"
+  default_prompt: "Use $ship-shared-app to validate and ship this shared application safely."

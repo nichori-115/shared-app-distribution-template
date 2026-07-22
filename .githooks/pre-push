@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+settings="$root/settings.json"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$local_ref" in
+    refs/tags/v*)
+      windows_executable=$(node "$root/scripts/read-setting.mjs" "$settings" app.windowsExecutable)
+      native_executable=$(node "$root/scripts/read-setting.mjs" "$settings" app.nativeExecutable)
+      version=${local_ref#refs/tags/v}
+      release="$root/dist/$version"
+      if [ ! -f "$release/$windows_executable" ] &&
+         [ ! -f "$release/$native_executable" ]; then
+        echo "pre-push: build dist/$version before pushing ${local_ref#refs/tags/}" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done

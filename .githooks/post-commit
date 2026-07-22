@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+approval_marker=$(git rev-parse --git-path ship-approved)
+test -f "$approval_marker" || exit 0
+trap 'rm -f "$approval_marker"' EXIT HUP INT TERM
+approved_parent=$(sed -n '1p' "$approval_marker")
+if actual_parent=$(git rev-parse --verify HEAD^ 2>/dev/null); then
+  :
+else
+  actual_parent=root
+fi
+test "$approved_parent" = "$actual_parent" || exit 0
+allowed_branch=$(node "$root/scripts/read-setting.mjs" "$root/settings.json" release.allowedBranch 2>/dev/null) ||
+  exit 0
+
+test "$(git branch --show-current)" = "$allowed_branch" || exit 0
+git log -1 --format=%B | grep -q '^Ship: yes$' || exit 0
+
+if ! "$root/scripts/ship-current"; then
+  echo "post-commit: commit succeeded, but shipping failed" >&2
+  echo "post-commit: fix the problem and run ./scripts/ship-current" >&2
+fi

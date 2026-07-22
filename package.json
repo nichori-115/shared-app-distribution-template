@@ -1,0 +1,30 @@
+{
+  "name": "shared-app-distribution-template",
+  "version": "0.3.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "config": {
+    "seaBuildNode": "24.18.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test build/tests/*.test.js",
+    "check": "pnpm run build && pnpm test"
+  },
+  "bin": {
+    "release": "./bin/release",
+    "prepare-release": "./bin/prepare-release",
+    "ship": "./bin/ship",
+    "publish-launchers": "./bin/publish-launchers"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "esbuild": "^0.28.1",
+    "postject": "1.0.0-alpha.6",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+message_file=$1
+source=${2:-}
+root=$(git rev-parse --show-toplevel)
+approval_marker=$(git rev-parse --git-path ship-approved)
+rm -f "$approval_marker"
+
+test "$source" != "merge" || exit 0
+test "$source" != "commit" || exit 0
+test -r /dev/tty || exit 0
+allowed_branch=$(node "$root/scripts/read-setting.mjs" "$root/settings.json" release.allowedBranch 2>/dev/null) ||
+  exit 0
+test "$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$allowed_branch" || exit 0
+
+{ printf 'Ship this %s-branch commit to the shared server? [y/N] ' "$allowed_branch" > /dev/tty; } 2>/dev/null ||
+  exit 0
+IFS= read -r answer < /dev/tty 2>/dev/null || answer=
+case "$answer" in
+  y|Y|yes|YES)
+    printf '\nShip: yes\n' >> "$message_file"
+    git rev-parse --verify HEAD > "$approval_marker" 2>/dev/null ||
+      printf 'root\n' > "$approval_marker"
+    ;;
+esac

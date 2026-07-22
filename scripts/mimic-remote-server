@@ -1,0 +1,78 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+settings="$root/settings.mimic.json"
+
+pnpm --dir "$root" check
+
+server=$(node "$root/scripts/read-setting.mjs" "$settings" paths.sharedServerRoot --resolve)
+cache=$(node "$root/scripts/read-setting.mjs" "$settings" paths.localStoreRoot --resolve)
+app=$(node "$root/scripts/read-setting.mjs" "$settings" app.name)
+env_file=$(node "$root/scripts/read-setting.mjs" "$settings" paths.remoteEnvironmentFile)
+test "$server" = "$root/mimic-remote" || {
+  echo "mimic: sharedServerRoot must resolve to $root/mimic-remote" >&2
+  exit 1
+}
+test "$cache" = "$root/mimic-user-cache" || {
+  echo "mimic: localStoreRoot must resolve to $root/mimic-user-cache" >&2
+  exit 1
+}
+
+clean_generated() {
+  directory=$1
+  mkdir -p "$directory"
+  find "$directory" -mindepth 1 -maxdepth 1 ! -name .gitkeep -exec rm -rf {} +
+}
+
+clean_generated "$server"
+clean_generated "$cache"
+mkdir -p "$server/$app/$(dirname "$env_file")"
+printf 'MODE=mimic-remote\n' > "$server/$app/$env_file"
+"$root/bin/publish-launchers" --settings "$settings"
+public="$server/public"
+test -f "$public/launch.cmd"
+test -f "$public/launcher.ps1"
+test -x "$public/launch.sh"
+test -f "$public/settings.json"
+test -f "$public/LICENSE"
+test -f "$public/THIRD_PARTY_NOTICES.md"
+test "$(node "$root/scripts/read-setting.mjs" "$public/settings.json" paths.sharedServerRoot)" = "$server"
+test "$(node "$root/scripts/read-setting.mjs" "$public/settings.json" paths.localStoreRoot)" = "$cache"
+
+"$root/bin/prepare-release" 1.0.0 "$settings"
+test -f "$root/dist/1.0.0/THIRD_PARTY_NOTICES.md"
+test -f "$root/dist/1.0.0/licenses/Node.js-LICENSE.txt"
+test -f "$root/dist/1.0.0/licenses/Shared-App-Distribution-Template-MIT.txt"
+mkdir -p "$root/dist/1.0.0/resources"
+printf 'application manifest\n' > "$root/dist/1.0.0/resources/manifest.json"
+"$root/bin/ship" 1.0.0 --settings "$settings" --channel stable --repo "$root" --skip-git-check
+printf 'filesystem metadata\n' > "$server/$app/releases/1.0.0/.DS_Store"
+PATH=/usr/bin:/bin "$public/launch.sh"
+native_executable=$(node "$root/scripts/read-setting.mjs" "$settings" app.nativeExecutable)
+cached_one="$cache/$app/versions/1.0.0/$native_executable"
+cached_one_inode=$(ls -di "$cached_one" | awk '{print $1}')
+test ! -e "$cache/$app/versions/1.0.0.installing"
+
+"$root/bin/prepare-release" 2.0.0 "$settings"
+"$root/bin/ship" 2.0.0 --settings "$settings" --channel stable --repo "$root" --skip-git-check
+PATH=/usr/bin:/bin "$public/launch.sh"
+
+"$root/bin/ship" promote 1.0.0 --settings "$settings" --channel stable
+PATH=/usr/bin:/bin "$public/launch.sh"
+
+test -x "$cache/$app/versions/1.0.0/$native_executable"
+test -x "$cache/$app/versions/2.0.0/$native_executable"
+test -f "$cache/$app/versions/1.0.0/manifest.sha256"
+test "$(sed -n '1p' "$cache/$app/current.txt")" = "1.0.0"
+test "$(ls -di "$cached_one" | awk '{print $1}')" = "$cached_one_inode"
+printf 'unexpected\n' > "$cache/$app/versions/1.0.0/unlisted.txt"
+PATH=/usr/bin:/bin "$public/launch.sh"
+test ! -e "$cache/$app/versions/1.0.0/unlisted.txt"
+git -C "$root" ls-files --error-unmatch \
+  mimic-remote/.gitkeep \
+  mimic-user-cache/.gitkeep >/dev/null
+git -C "$root" check-ignore \
+  "mimic-remote/public/launch.cmd" \
+  "mimic-remote/$app/releases/1.0.0/$native_executable" \
+  "mimic-user-cache/$app/versions/1.0.0/$native_executable" >/dev/null
+printf 'mimic validation passed: %s\n' "$server"

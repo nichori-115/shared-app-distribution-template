@@ -1,0 +1,21 @@
+{
+  "distributionMode": "production",
+  "app": {
+    "name": "MyApp",
+    "entry": "example/demo-app.ts",
+    "windowsExecutable": "MyApp.exe",
+    "nativeExecutable": "MyApp"
+  },
+  "paths": {
+    "sharedServerRoot": "\\\\server\\shared-apps",
+    "localStoreRoot": "%LOCALAPPDATA%",
+    "remoteEnvironmentFile": "config\\.env"
+  },
+  "release": {
+    "allowedBranch": "main"
+  },
+  "copy": {
+    "retryCount": 2,
+    "retryWaitSeconds": 1
+  }
+}

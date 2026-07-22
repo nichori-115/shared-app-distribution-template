@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+test -f "$root/build/ship/cli-publish-launchers.js" || {
+  echo "publish-launchers: run 'pnpm build' first" >&2
+  exit 1
+}
+exec node "$root/build/ship/cli-publish-launchers.js" --repo "$root" "$@"

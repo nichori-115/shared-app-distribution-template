@@ -1,0 +1,7 @@
+node_modules/
+build/
+dist/
+mimic-remote/*
+!mimic-remote/.gitkeep
+mimic-user-cache/*
+!mimic-user-cache/.gitkeep

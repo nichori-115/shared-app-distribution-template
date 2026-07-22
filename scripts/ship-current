@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+settings=${SETTINGS_FILE:-"$root/settings.json"}
+exec "$root/bin/release" --settings "$settings"

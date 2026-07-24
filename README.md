@@ -40,7 +40,7 @@ built with Node SEA during publishing; real Windows packaging and member launch
 remain field-validation items because the project currently has no Windows test
 machine. See [CHANGELOG.md](CHANGELOG.md).
 
-## Try it on this Mac
+## Try it locally (macOS/Linux)
 
 Developers need Node 24.18.0 LTS and pnpm for the included standalone-binary
 demo.
@@ -62,7 +62,7 @@ The acceptance script:
 Afterward, the member entry point for the mimic is:
 
 ```sh
-./mimic-remote/public/launch.sh
+./mimic-remote/public/launch
 ```
 
 ## Adopt it for an existing application
@@ -151,8 +151,7 @@ The generated server layout is:
 ```text
 <sharedServerRoot>/
 ├── public/
-│   ├── launch.exe
-│   ├── launch.sh
+│   ├── launch.exe   (Windows publish) or launch   (macOS/Linux publish)
 │   ├── settings.json
 │   ├── LICENSE
 │   └── THIRD_PARTY_NOTICES.md
@@ -281,8 +280,11 @@ version is reused. If its hashes fail, the launcher removes and recopies it
 once. Rollback only changes `stable.txt`; the launcher reuses an older
 verified cache.
 
-The macOS/Linux launcher rejects Windows-only expressions such as
-`%LOCALAPPDATA%`; configure an absolute local cache path on those platforms.
+The macOS/Linux launcher is the same standalone binary published as `launch`;
+it runs the application in the foreground so output and exit codes reach the
+caller, matching the former shell launcher. Windows-only expressions such as
+`%LOCALAPPDATA%` are rejected on POSIX as undefined environment variables;
+configure an absolute local cache path on those platforms.
 Release verification ignores `.DS_Store`, but every other unlisted file
 invalidates the release or cache.
 

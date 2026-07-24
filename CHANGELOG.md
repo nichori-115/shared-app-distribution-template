@@ -9,7 +9,13 @@
   resolves every path from its own location, so double-clicking it directly on
   a UNC share works. `launch.cmd` and `launcher.ps1` were removed; the exe is
   never committed, so publishing the production launcher bundle requires
-  Windows. A non-Windows mimic publish skips the exe and validates `launch.sh`.
+  Windows.
+- The macOS/Linux member launcher is also a standalone binary now, published
+  as `launch` from the same `launcher/launcher-main.ts` entry; `launch.sh` was
+  removed. On POSIX the launcher runs the application in the foreground like
+  the former `exec`, so output and exit codes reach the caller. The mimic
+  acceptance flow builds and runs the native `launch` binary and no longer
+  needs macOS-only tooling, so it also runs on Linux.
 - Simultaneous Windows launches now coordinate through the same on-disk
   installation lock with stale-owner detection as the macOS/Linux launcher,
   replacing the named mutex.

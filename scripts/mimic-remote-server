@@ -32,7 +32,8 @@ printf 'MODE=mimic-remote\n' > "$server/$app/$env_file"
 public="$server/public"
 test ! -e "$public/launch.cmd"
 test ! -e "$public/launcher.ps1"
-test -x "$public/launch.sh"
+test ! -e "$public/launch.sh"
+test -x "$public/launch"
 test -f "$public/settings.json"
 test -f "$public/LICENSE"
 test -f "$public/THIRD_PARTY_NOTICES.md"
@@ -47,7 +48,7 @@ mkdir -p "$root/dist/1.0.0/resources"
 printf 'application manifest\n' > "$root/dist/1.0.0/resources/manifest.json"
 "$root/bin/ship" 1.0.0 --settings "$settings" --channel stable --repo "$root" --skip-git-check
 printf 'filesystem metadata\n' > "$server/$app/releases/1.0.0/.DS_Store"
-launch_output=$(PATH=/usr/bin:/bin "$public/launch.sh")
+launch_output=$(PATH=/usr/bin:/bin "$public/launch")
 printf '%s\n' "$launch_output"
 case "$launch_output" in
   *'"mode":"mimic"'*) ;;
@@ -63,10 +64,10 @@ test ! -e "$cache/$app/versions/1.0.0.installing"
 
 "$root/bin/prepare-release" 2.0.0 "$settings"
 "$root/bin/ship" 2.0.0 --settings "$settings" --channel stable --repo "$root" --skip-git-check
-PATH=/usr/bin:/bin "$public/launch.sh"
+PATH=/usr/bin:/bin "$public/launch"
 
 "$root/bin/ship" promote 1.0.0 --settings "$settings" --channel stable
-PATH=/usr/bin:/bin "$public/launch.sh"
+PATH=/usr/bin:/bin "$public/launch"
 
 test -x "$cache/$app/versions/1.0.0/$native_executable"
 test -x "$cache/$app/versions/2.0.0/$native_executable"
@@ -74,13 +75,13 @@ test -f "$cache/$app/versions/1.0.0/manifest.sha256"
 test "$(sed -n '1p' "$cache/$app/current.txt")" = "1.0.0"
 test "$(ls -di "$cached_one" | awk '{print $1}')" = "$cached_one_inode"
 printf 'unexpected\n' > "$cache/$app/versions/1.0.0/unlisted.txt"
-PATH=/usr/bin:/bin "$public/launch.sh"
+PATH=/usr/bin:/bin "$public/launch"
 test ! -e "$cache/$app/versions/1.0.0/unlisted.txt"
 git -C "$root" ls-files --error-unmatch \
   mimic-remote/.gitkeep \
   mimic-user-cache/.gitkeep >/dev/null
 git -C "$root" check-ignore \
-  "mimic-remote/public/launch.sh" \
+  "mimic-remote/public/launch" \
   "mimic-remote/$app/releases/1.0.0/$native_executable" \
   "mimic-user-cache/$app/versions/1.0.0/$native_executable" >/dev/null
 printf 'mimic validation passed: %s\n' "$server"

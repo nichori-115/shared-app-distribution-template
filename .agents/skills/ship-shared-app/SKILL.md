@@ -47,7 +47,7 @@ branch ships versioned production releases.
 7. Confirm that generated mimic contents remain ignored and both `.gitkeep` files remain tracked.
 
 Treat the mimic as the acceptance test for the member-side no-Node workflow.
-Run `mimic-remote/public/launch.sh`, not the repository source launcher.
+Run `mimic-remote/public/launch`, not a repository source file.
 Use the exact SEA build runtime declared by `package.json` and `.nvmrc`.
 
 ## Ship
@@ -68,9 +68,11 @@ after a failure it stays on the allowed branch so `bin/release` can resume.
 Invoking `release` is explicit shipping approval. It must never fetch, pull,
 push, delete a branch, or ship after a merge conflict.
 
-The member `launch.exe` is built by launcher publishing on the publishing host
-and is never committed, so publishing the production launcher bundle requires
-Windows. A non-Windows mimic publish skips the exe and validates `launch.sh`.
+The member launcher is a standalone binary built by launcher publishing for
+the publishing host's platform (`launch.exe` on Windows, `launch` on
+macOS/Linux) and is never committed, so publishing the production launcher
+bundle requires Windows. A non-Windows mimic publish builds and validates the
+native `launch` binary.
 
 Never ship from another branch.
 Never overwrite an existing release directory.

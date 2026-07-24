@@ -126,9 +126,24 @@ test("launcher rejects a tampered remote release", () => {
   assert.equal(starts.length, 0);
 });
 
-test("Windows launcher entry bundles standalone", () => {
+test(
+  "launcher rejects Windows environment variables in cache paths on POSIX",
+  { skip: process.platform === "win32" },
+  () => {
+    const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as {
+      paths: { localStoreRoot: string };
+    };
+    settings.paths.localStoreRoot = "%LOCALAPPDATA%";
+    writeFileSync(settingsPath, `${JSON.stringify(settings)}\n`);
+    delete process.env.LOCALAPPDATA;
+    assert.throws(() => launch(settingsPath, io), /undefined environment variable/);
+    assert.equal(starts.length, 0);
+  },
+);
+
+test("launcher entry bundles standalone", () => {
   const result = buildSync({
-    entryPoints: [resolve("launcher/launcher-win.ts")],
+    entryPoints: [resolve("launcher/launcher-main.ts")],
     bundle: true,
     write: false,
     platform: "node",

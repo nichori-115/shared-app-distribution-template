@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { isSea } from "node:sea";
 import { launch, sleepSync, type LauncherIo } from "./launcher-core.js";
@@ -19,8 +19,8 @@ function settingsPathFromArguments(args: string[]): string {
   if (!isSea()) {
     throw new Error("pass --settings PATH when running outside the standalone launcher");
   }
-  // The exe is double-clicked from the public share; resolve settings.json
-  // next to the exe itself, never from the working directory (UNC-safe).
+  // The launcher is opened from the public share; resolve settings.json next
+  // to the launcher binary itself, never from the working directory (UNC-safe).
   return join(dirname(process.execPath), "settings.json");
 }
 
@@ -28,12 +28,25 @@ const io: LauncherIo = {
   log: (message) => console.log(message),
   sleep: sleepSync,
   start: (executable, workingDirectory, environment) => {
-    spawn(executable, [], {
+    if (process.platform === "win32") {
+      // Double-clicked launcher: exit immediately, leave the app running.
+      spawn(executable, [], {
+        cwd: workingDirectory,
+        env: { ...process.env, ...environment },
+        detached: true,
+        stdio: "ignore",
+      }).unref();
+      return;
+    }
+    // Terminal launcher: run the app in the foreground, like the former
+    // launch.sh exec, so its output and exit code reach the caller.
+    const result = spawnSync(executable, [], {
       cwd: workingDirectory,
       env: { ...process.env, ...environment },
-      detached: true,
-      stdio: "ignore",
-    }).unref();
+      stdio: "inherit",
+    });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
   },
 };
 

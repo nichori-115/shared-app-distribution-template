@@ -32,5 +32,6 @@ mounted path. Undefined `%ENVIRONMENT_VARIABLE%` expressions are rejected.
 `bin/publish-launchers` writes a sanitized copy to
 `<sharedServerRoot>/public/settings.json`. It resolves relative mimic roots to
 absolute paths and preserves member-side expressions such as `%LOCALAPPDATA%`.
-The Windows launcher expands those expressions. The macOS/Linux launcher
-rejects them; configure an absolute local cache path for those platforms.
+The launcher expands those expressions on Windows. On macOS/Linux they are
+undefined and rejected; configure an absolute local cache path for those
+platforms.

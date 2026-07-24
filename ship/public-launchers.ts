@@ -13,18 +13,15 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { gitBranchCheck } from "./logic.js";
 import { configuredPath, loadSettings, type Settings } from "./settings.js";
 
-const launcherFiles = ["launch.sh"] as const;
 const legalFiles = ["LICENSE", "THIRD_PARTY_NOTICES.md"] as const;
-export const windowsLauncherName = "launch.exe";
+export const launcherName = process.platform === "win32" ? "launch.exe" : "launch";
 
-// The Windows member launcher is a standalone exe built from
-// launcher/launcher-win.ts. It is never committed; it is rebuilt on every
-// publish, which requires a Windows host (Node SEA does not cross-compile).
-export function buildWindowsLauncher(root: string): string {
-  if (process.platform !== "win32") {
-    throw new Error("the Windows launcher exe must be built on Windows");
-  }
-  const output = join(root, "build", "launcher", windowsLauncherName);
+// The member launcher is a standalone binary built from
+// launcher/launcher-main.ts for the publishing host's platform. It is never
+// committed; it is rebuilt on every publish (Node SEA does not cross-compile),
+// so publishing the Windows launch.exe requires a Windows host.
+export function buildLauncher(root: string): string {
+  const output = join(root, "build", "launcher", launcherName);
   execFileSync(process.execPath, [join(root, "scripts", "assert-sea-runtime.mjs")], {
     cwd: root,
     stdio: "inherit",
@@ -33,7 +30,7 @@ export function buildWindowsLauncher(root: string): string {
     process.execPath,
     [
       join(root, "scripts", "build-binary.mjs"),
-      join(root, "launcher", "launcher-win.ts"),
+      join(root, "launcher", "launcher-main.ts"),
       output,
     ],
     { cwd: root, stdio: "inherit" },
@@ -116,23 +113,11 @@ export function publishLauncherBundle(
 
   mkdirSync(destination, { recursive: true });
   try {
-    for (const name of launcherFiles) {
-      const source = join(root, "launcher", name);
-      if (!existsSync(source)) {
-        throw new Error(`launcher source does not exist: ${source}`);
-      }
-      const staging = join(destination, `.${name}.${suffix}.tmp`);
-      copyFileSync(source, staging);
-      staged.push({ staging, destination: join(destination, name) });
-    }
-    // The mimic acceptance flow runs launch.sh, so a non-Windows mimic publish
-    // skips the exe instead of failing.
-    if (process.platform === "win32") {
-      const exeSource = buildWindowsLauncher(root);
-      const staging = join(destination, `.${windowsLauncherName}.${suffix}.tmp`);
-      copyFileSync(exeSource, staging);
-      staged.push({ staging, destination: join(destination, windowsLauncherName) });
-    }
+    const launcherSource = buildLauncher(root);
+    const launcherStaging = join(destination, `.${launcherName}.${suffix}.tmp`);
+    copyFileSync(launcherSource, launcherStaging);
+    if (process.platform !== "win32") chmodSync(launcherStaging, 0o755);
+    staged.push({ staging: launcherStaging, destination: join(destination, launcherName) });
     for (const name of legalFiles) {
       const source = join(root, name);
       if (!existsSync(source)) {
@@ -153,7 +138,6 @@ export function publishLauncherBundle(
 
     // Settings goes last so every published settings file sees a complete launcher bundle.
     for (const file of staged) replaceFile(file.staging, file.destination);
-    if (process.platform !== "win32") chmodSync(join(destination, "launch.sh"), 0o755);
   } finally {
     for (const file of staged) rmSync(file.staging, { force: true });
   }

@@ -20,10 +20,14 @@ function readEnvironment(path: string): Record<string, string> {
   );
 }
 
+// "mimic" while testing a development build locally, "production" for members.
+const mode = process.env.SHARED_APP_MODE ?? "production";
+
 console.log(
   JSON.stringify({
     app: environment("SHARED_APP_NAME"),
     version: environment("SHARED_APP_VERSION"),
+    mode,
     config: readEnvironment(environment("SHARED_APP_ENV_FILE")),
   }),
 );

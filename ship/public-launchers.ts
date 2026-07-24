@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
@@ -12,8 +13,33 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { gitBranchCheck } from "./logic.js";
 import { configuredPath, loadSettings, type Settings } from "./settings.js";
 
-const launcherFiles = ["launch.cmd", "launcher.ps1", "launch.sh"] as const;
+const launcherFiles = ["launch.sh"] as const;
 const legalFiles = ["LICENSE", "THIRD_PARTY_NOTICES.md"] as const;
+export const windowsLauncherName = "launch.exe";
+
+// The Windows member launcher is a standalone exe built from
+// launcher/launcher-win.ts. It is never committed; it is rebuilt on every
+// publish, which requires a Windows host (Node SEA does not cross-compile).
+export function buildWindowsLauncher(root: string): string {
+  if (process.platform !== "win32") {
+    throw new Error("the Windows launcher exe must be built on Windows");
+  }
+  const output = join(root, "build", "launcher", windowsLauncherName);
+  execFileSync(process.execPath, [join(root, "scripts", "assert-sea-runtime.mjs")], {
+    cwd: root,
+    stdio: "inherit",
+  });
+  execFileSync(
+    process.execPath,
+    [
+      join(root, "scripts", "build-binary.mjs"),
+      join(root, "launcher", "launcher-win.ts"),
+      output,
+    ],
+    { cwd: root, stdio: "inherit" },
+  );
+  return output;
+}
 
 function isPortableAbsolutePath(value: string): boolean {
   return (
@@ -79,6 +105,11 @@ export function publishLauncherBundle(
   if (!repositoryMimic) {
     gitBranchCheck(root, settings.release.allowedBranch);
   }
+  if (settings.distributionMode === "production" && process.platform !== "win32") {
+    throw new Error(
+      "production launcher publishing requires Windows: the member launch.exe is built on the publishing host",
+    );
+  }
   const destination = join(server, "public");
   const suffix = randomUUID();
   const staged: Array<{ staging: string; destination: string }> = [];
@@ -93,6 +124,14 @@ export function publishLauncherBundle(
       const staging = join(destination, `.${name}.${suffix}.tmp`);
       copyFileSync(source, staging);
       staged.push({ staging, destination: join(destination, name) });
+    }
+    // The mimic acceptance flow runs launch.sh, so a non-Windows mimic publish
+    // skips the exe instead of failing.
+    if (process.platform === "win32") {
+      const exeSource = buildWindowsLauncher(root);
+      const staging = join(destination, `.${windowsLauncherName}.${suffix}.tmp`);
+      copyFileSync(exeSource, staging);
+      staged.push({ staging, destination: join(destination, windowsLauncherName) });
     }
     for (const name of legalFiles) {
       const source = join(root, name);

@@ -1,5 +1,5 @@
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, parse, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { buildSync } from "esbuild";
 
@@ -10,7 +10,8 @@ if (!sourceArgument || !outputArgument) {
 
 const source = resolve(sourceArgument);
 const output = resolve(outputArgument);
-const work = resolve("build/sea");
+// Keyed by output name so concurrent app and launcher builds do not collide.
+const work = resolve("build/sea", parse(output).name);
 const bundle = resolve(work, "app.cjs");
 const blob = resolve(work, "app.blob");
 const config = resolve(work, "sea-config.json");

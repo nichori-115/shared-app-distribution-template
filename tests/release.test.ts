@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { install, promote, publish, verify } from "../ship/logic.js";
+import { bumpVersion, install, promote, publish, verify } from "../ship/logic.js";
 
 let root: string;
 let server: string;
@@ -62,6 +62,17 @@ test("nested manifest filenames are ordinary application files", () => {
     string
   >;
   assert.equal(typeof manifest["resources/manifest.json"], "string");
+});
+
+test("version bump raises the requested component and resets the lower ones", () => {
+  assert.equal(bumpVersion("1.2.3", "major"), "2.0.0");
+  assert.equal(bumpVersion("1.2.3", "minor"), "1.3.0");
+  assert.equal(bumpVersion("1.2.3", "patch"), "1.2.4");
+});
+
+test("version bump refuses prerelease or stamped versions", () => {
+  assert.throws(() => bumpVersion("1.2.3+abc", "patch"), /plain MAJOR\.MINOR\.PATCH/);
+  assert.throws(() => bumpVersion("1.2", "patch"), /plain MAJOR\.MINOR\.PATCH/);
 });
 
 test("macOS metadata does not invalidate an immutable release", () => {

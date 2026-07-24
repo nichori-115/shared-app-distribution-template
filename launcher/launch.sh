@@ -41,6 +41,14 @@ cache=$(configured_path "$(setting paths.localStoreRoot)")
 app=$(setting app.name)
 native_executable=$(setting app.nativeExecutable)
 env_relative=$(setting paths.remoteEnvironmentFile)
+mode=$(setting distributionMode)
+case "$mode" in
+  production|mimic) ;;
+  *)
+    echo "launch.sh: distributionMode must be production or mimic" >&2
+    exit 1
+    ;;
+esac
 case "$app" in
   ""|*[!A-Za-z0-9._-]*)
     echo "launch.sh: app.name contains unsafe characters" >&2
@@ -180,4 +188,5 @@ cd "$local_release"
 SHARED_APP_ENV_FILE="$env_file" \
 SHARED_APP_VERSION="$version" \
 SHARED_APP_NAME="$app" \
+SHARED_APP_MODE="$mode" \
 exec "$local_executable"

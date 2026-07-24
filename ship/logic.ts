@@ -25,6 +25,19 @@ export function validVersion(value: string): string {
   return value;
 }
 
+export type VersionBump = "major" | "minor" | "patch";
+
+export function bumpVersion(version: string, bump: VersionBump): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) {
+    throw new Error(`--bump requires a plain MAJOR.MINOR.PATCH version: ${version}`);
+  }
+  const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (bump === "major") return `${major + 1}.0.0`;
+  if (bump === "minor") return `${major}.${minor + 1}.0`;
+  return `${major}.${minor}.${patch + 1}`;
+}
+
 function filesBelow(directory: string, current = directory): string[] {
   return readdirSync(current)
     .sort()

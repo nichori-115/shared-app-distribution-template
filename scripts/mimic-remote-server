@@ -30,8 +30,8 @@ mkdir -p "$server/$app/$(dirname "$env_file")"
 printf 'MODE=mimic-remote\n' > "$server/$app/$env_file"
 "$root/bin/publish-launchers" --settings "$settings"
 public="$server/public"
-test -f "$public/launch.cmd"
-test -f "$public/launcher.ps1"
+test ! -e "$public/launch.cmd"
+test ! -e "$public/launcher.ps1"
 test -x "$public/launch.sh"
 test -f "$public/settings.json"
 test -f "$public/LICENSE"
@@ -47,7 +47,15 @@ mkdir -p "$root/dist/1.0.0/resources"
 printf 'application manifest\n' > "$root/dist/1.0.0/resources/manifest.json"
 "$root/bin/ship" 1.0.0 --settings "$settings" --channel stable --repo "$root" --skip-git-check
 printf 'filesystem metadata\n' > "$server/$app/releases/1.0.0/.DS_Store"
-PATH=/usr/bin:/bin "$public/launch.sh"
+launch_output=$(PATH=/usr/bin:/bin "$public/launch.sh")
+printf '%s\n' "$launch_output"
+case "$launch_output" in
+  *'"mode":"mimic"'*) ;;
+  *)
+    echo "mimic: launched app did not report SHARED_APP_MODE=mimic" >&2
+    exit 1
+    ;;
+esac
 native_executable=$(node "$root/scripts/read-setting.mjs" "$settings" app.nativeExecutable)
 cached_one="$cache/$app/versions/1.0.0/$native_executable"
 cached_one_inode=$(ls -di "$cached_one" | awk '{print $1}')
@@ -72,7 +80,7 @@ git -C "$root" ls-files --error-unmatch \
   mimic-remote/.gitkeep \
   mimic-user-cache/.gitkeep >/dev/null
 git -C "$root" check-ignore \
-  "mimic-remote/public/launch.cmd" \
+  "mimic-remote/public/launch.sh" \
   "mimic-remote/$app/releases/1.0.0/$native_executable" \
   "mimic-user-cache/$app/versions/1.0.0/$native_executable" >/dev/null
 printf 'mimic validation passed: %s\n' "$server"

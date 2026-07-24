@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The Windows member launcher is now a standalone `launch.exe` built from
+  `launcher/launcher-win.ts` with Node SEA during launcher publishing. It
+  resolves every path from its own location, so double-clicking it directly on
+  a UNC share works. `launch.cmd` and `launcher.ps1` were removed; the exe is
+  never committed, so publishing the production launcher bundle requires
+  Windows. A non-Windows mimic publish skips the exe and validates `launch.sh`.
+- Simultaneous Windows launches now coordinate through the same on-disk
+  installation lock with stale-owner detection as the macOS/Linux launcher,
+  replacing the named mutex.
+- Launchers export `SHARED_APP_MODE` (`mimic` or `production`, from
+  `distributionMode`) so applications can distinguish a development test launch
+  from the official release. Environment-specific values belong in each
+  environment's remote `.env`.
+- `bin/release` accepts `--bump major|minor|patch` to commit a `package.json`
+  version bump on the allowed branch before the release checks run, and
+  switches back to the source branch after a successful release.
+
 ## 0.3.0 - 2026-07-21
 
 Initial feedback release of the shared-app distribution template.

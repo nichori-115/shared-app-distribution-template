@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { buildSync } from "esbuild";
-import { launch, type LauncherIo } from "../launcher/launcher-core.js";
+import {
+  launch,
+  quarantineInstallLock,
+  type LauncherIo,
+} from "../launcher/launcher-core.js";
 import { publish, promote } from "../ship/logic.js";
 
 const app = "MyApp";
@@ -118,6 +122,20 @@ test("launcher takes over a stale installation lock", () => {
   launch(settingsPath, io);
   assert.equal(starts.length, 1);
   assert.ok(!existsSync(lock));
+});
+
+test("stale lock cleanup cannot remove a replacement lock", () => {
+  const lock = `${localRelease}.installing`;
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(join(lock, "owner"), "999999999\n");
+
+  const quarantine = quarantineInstallLock(lock);
+  assert.ok(quarantine);
+  mkdirSync(lock);
+  writeFileSync(join(lock, "owner"), `${process.pid}\n`);
+
+  rmSync(quarantine, { recursive: true, force: true });
+  assert.equal(readFileSync(join(lock, "owner"), "utf8"), `${process.pid}\n`);
 });
 
 test("launcher rejects a tampered remote release", () => {

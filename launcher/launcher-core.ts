@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -51,6 +52,20 @@ function lockOwnerIsAlive(lock: string): boolean {
   }
 }
 
+export function quarantineInstallLock(lock: string): string | undefined {
+  const quarantine = `${lock}.stale.${randomUUID()}`;
+  try {
+    // Renaming is atomic on the lock's filesystem. Once this succeeds, another
+    // waiter can create a new lock without that replacement being removed by
+    // the process cleaning up this stale lock.
+    renameSync(lock, quarantine);
+    return quarantine;
+  } catch {
+    // The lock vanished or another waiter claimed it first.
+    return undefined;
+  }
+}
+
 function acquireInstallLock(lock: string, io: LauncherIo): void {
   for (let attempt = 0; attempt < lockAttempts; attempt += 1) {
     try {
@@ -59,7 +74,10 @@ function acquireInstallLock(lock: string, io: LauncherIo): void {
       return;
     } catch {
       if (!lockOwnerIsAlive(lock)) {
-        rmSync(lock, { recursive: true, force: true });
+        const quarantine = quarantineInstallLock(lock);
+        if (quarantine !== undefined) {
+          rmSync(quarantine, { recursive: true, force: true });
+        }
         continue;
       }
       io.sleep(lockPollSeconds);

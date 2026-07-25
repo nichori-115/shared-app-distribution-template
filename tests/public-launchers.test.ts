@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
-import { publicSettings } from "../ship/public-launchers.js";
+import { removeLegacyLaunchers, publicSettings } from "../ship/public-launchers.js";
 import { loadSettings } from "../ship/settings.js";
 
 const temporaryDirectories: string[] = [];
@@ -36,4 +43,24 @@ test("public settings preserve member environment variables", () => {
   source.paths.localStoreRoot = "%LOCALAPPDATA%";
   const settings = publicSettings(source, settingsPath);
   assert.equal(settings.paths.localStoreRoot, "%LOCALAPPDATA%");
+});
+
+test("launcher upgrade removes only the legacy script entry points", () => {
+  const publicDirectory = mkdtempSync(join(tmpdir(), "public-launchers-upgrade-"));
+  temporaryDirectories.push(publicDirectory);
+  for (const name of ["launch.cmd", "launcher.ps1", "launch.sh"]) {
+    writeFileSync(join(publicDirectory, name), "legacy\n");
+  }
+  const currentLauncher = process.platform === "win32" ? "launch.exe" : "launch";
+  writeFileSync(join(publicDirectory, currentLauncher), "standalone\n");
+  mkdirSync(join(publicDirectory, "other"));
+  writeFileSync(join(publicDirectory, "other", "keep.txt"), "keep\n");
+
+  removeLegacyLaunchers(publicDirectory);
+
+  for (const name of ["launch.cmd", "launcher.ps1", "launch.sh"]) {
+    assert.ok(!existsSync(join(publicDirectory, name)));
+  }
+  assert.equal(readFileSync(join(publicDirectory, currentLauncher), "utf8"), "standalone\n");
+  assert.equal(readFileSync(join(publicDirectory, "other", "keep.txt"), "utf8"), "keep\n");
 });

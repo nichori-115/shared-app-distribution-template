@@ -14,6 +14,7 @@ import { gitBranchCheck } from "./logic.js";
 import { configuredPath, loadSettings, type Settings } from "./settings.js";
 
 const legalFiles = ["LICENSE", "THIRD_PARTY_NOTICES.md"] as const;
+const legacyLauncherNames = ["launch.cmd", "launcher.ps1", "launch.sh"] as const;
 export const launcherName = process.platform === "win32" ? "launch.exe" : "launch";
 
 // The member launcher is a standalone binary built from
@@ -84,6 +85,12 @@ function replaceFile(staging: string, destination: string): void {
   rmSync(backup, { force: true });
 }
 
+export function removeLegacyLaunchers(destination: string): void {
+  for (const name of legacyLauncherNames) {
+    rmSync(join(destination, name), { force: true });
+  }
+}
+
 export function publishLauncherBundle(
   repo: string,
   settingsArgument = "settings.json",
@@ -138,6 +145,9 @@ export function publishLauncherBundle(
 
     // Settings goes last so every published settings file sees a complete launcher bundle.
     for (const file of staged) replaceFile(file.staging, file.destination);
+    // Existing v0.3 installations may still contain the script launchers.
+    // Remove them only after the standalone launcher and settings are complete.
+    removeLegacyLaunchers(destination);
   } finally {
     for (const file of staged) rmSync(file.staging, { force: true });
   }

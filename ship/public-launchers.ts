@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
@@ -12,8 +13,30 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { gitBranchCheck } from "./logic.js";
 import { configuredPath, loadSettings, type Settings } from "./settings.js";
 
-const launcherFiles = ["launch.cmd", "launcher.ps1", "launch.sh"] as const;
 const legalFiles = ["LICENSE", "THIRD_PARTY_NOTICES.md"] as const;
+export const launcherName = process.platform === "win32" ? "launch.exe" : "launch";
+
+// The member launcher is a standalone binary built from
+// launcher/launcher-main.ts for the publishing host's platform. It is never
+// committed; it is rebuilt on every publish (Node SEA does not cross-compile),
+// so publishing the Windows launch.exe requires a Windows host.
+export function buildLauncher(root: string): string {
+  const output = join(root, "build", "launcher", launcherName);
+  execFileSync(process.execPath, [join(root, "scripts", "assert-sea-runtime.mjs")], {
+    cwd: root,
+    stdio: "inherit",
+  });
+  execFileSync(
+    process.execPath,
+    [
+      join(root, "scripts", "build-binary.mjs"),
+      join(root, "launcher", "launcher-main.ts"),
+      output,
+    ],
+    { cwd: root, stdio: "inherit" },
+  );
+  return output;
+}
 
 function isPortableAbsolutePath(value: string): boolean {
   return (
@@ -79,21 +102,22 @@ export function publishLauncherBundle(
   if (!repositoryMimic) {
     gitBranchCheck(root, settings.release.allowedBranch);
   }
+  if (settings.distributionMode === "production" && process.platform !== "win32") {
+    throw new Error(
+      "production launcher publishing requires Windows: the member launch.exe is built on the publishing host",
+    );
+  }
   const destination = join(server, "public");
   const suffix = randomUUID();
   const staged: Array<{ staging: string; destination: string }> = [];
 
   mkdirSync(destination, { recursive: true });
   try {
-    for (const name of launcherFiles) {
-      const source = join(root, "launcher", name);
-      if (!existsSync(source)) {
-        throw new Error(`launcher source does not exist: ${source}`);
-      }
-      const staging = join(destination, `.${name}.${suffix}.tmp`);
-      copyFileSync(source, staging);
-      staged.push({ staging, destination: join(destination, name) });
-    }
+    const launcherSource = buildLauncher(root);
+    const launcherStaging = join(destination, `.${launcherName}.${suffix}.tmp`);
+    copyFileSync(launcherSource, launcherStaging);
+    if (process.platform !== "win32") chmodSync(launcherStaging, 0o755);
+    staged.push({ staging: launcherStaging, destination: join(destination, launcherName) });
     for (const name of legalFiles) {
       const source = join(root, name);
       if (!existsSync(source)) {
@@ -114,7 +138,6 @@ export function publishLauncherBundle(
 
     // Settings goes last so every published settings file sees a complete launcher bundle.
     for (const file of staged) replaceFile(file.staging, file.destination);
-    if (process.platform !== "win32") chmodSync(join(destination, "launch.sh"), 0o755);
   } finally {
     for (const file of staged) rmSync(file.staging, { force: true });
   }

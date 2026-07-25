@@ -6,7 +6,7 @@ version. They do not need Node.js, Git, or release knowledge.
 
 The member instruction is one sentence:
 
-> Open `\\server\shared-apps\public\launch.cmd`.
+> Open `\\server\shared-apps\public\launch.exe`.
 
 The launcher verifies the release, copies it into the member's local cache, and
 starts the local copy. It never runs the application from the shared server.
@@ -35,12 +35,12 @@ not the generic launcher.
 
 Version 0.3.0 is the initial feedback release. The macOS standalone build,
 member launcher, fresh-repository adoption, upgrade, rollback, and cache repair
-have been verified. The Windows scripts and PowerShell launcher are included,
-but real Windows `.exe` packaging and member launch remain field-validation
-items because the project currently has no Windows test machine. See
-[CHANGELOG.md](CHANGELOG.md).
+have been verified. The Windows member launcher is a standalone `launch.exe`
+built with Node SEA during publishing; real Windows packaging and member launch
+remain field-validation items because the project currently has no Windows test
+machine. See [CHANGELOG.md](CHANGELOG.md).
 
-## Try it on this Mac
+## Try it locally (macOS/Linux)
 
 Developers need Node 24.18.0 LTS and pnpm for the included standalone-binary
 demo.
@@ -62,7 +62,7 @@ The acceptance script:
 Afterward, the member entry point for the mimic is:
 
 ```sh
-./mimic-remote/public/launch.sh
+./mimic-remote/public/launch
 ```
 
 ## Adopt it for an existing application
@@ -100,12 +100,17 @@ To adopt the template:
 Do not add a broad "remove demo" script. A clearly isolated `example/`
 directory is safer: deletion cannot accidentally remove distributor tests.
 
-The launcher passes no command-line arguments to your app. It sets three
+The launcher passes no command-line arguments to your app. It sets four
 context environment variables that existing applications may ignore:
 
 - `SHARED_APP_NAME`
 - `SHARED_APP_VERSION`
 - `SHARED_APP_ENV_FILE`
+- `SHARED_APP_MODE` — `mimic` for a local development/test launch, `production`
+  for members. Branch on it for development-only behavior, and keep
+  environment-specific values in the remote `.env`: the mimic server's `.env`
+  carries development values, the production share's `.env` carries production
+  values.
 
 ## Configure it
 
@@ -146,9 +151,7 @@ The generated server layout is:
 ```text
 <sharedServerRoot>/
 ├── public/
-│   ├── launch.cmd
-│   ├── launcher.ps1
-│   ├── launch.sh
+│   ├── launch.exe   (Windows publish) or launch   (macOS/Linux publish)
 │   ├── settings.json
 │   ├── LICENSE
 │   └── THIRD_PARTY_NOTICES.md
@@ -185,7 +188,19 @@ bin\release.cmd feature-name
 
 The command switches to the configured allowed branch, merges the feature
 branch, runs tests, builds the standalone release, creates a Git tag, publishes
-the immutable release and public launcher bundle, then updates stable.
+the immutable release and public launcher bundle, then updates stable. After a
+successful release it switches back to the source branch, so day-to-day editing
+continues on the development branch, not on the allowed branch.
+
+To raise the release version while shipping, add `--bump`:
+
+```sh
+./bin/release feature-name --bump minor
+```
+
+`--bump major|minor|patch` commits a `package.json` version bump on the allowed
+branch before the release checks run, so only shipped `main` commits carry new
+version numbers; development branches never bump.
 
 To ship the current clean main commit without merging:
 
@@ -201,7 +216,9 @@ The included SEA adapter builds the current platform only. Run production
 Windows releases on Windows to create `MyApp.exe`; a macOS run does not
 cross-compile a Windows binary. A Windows UNC or drive path is rejected on
 macOS/Linux instead of being mistaken for a local folder; use a mounted POSIX
-path there.
+path there. Publishing the production launcher bundle also requires Windows,
+because the member `launch.exe` is built on the publishing host and is never
+committed to the repository.
 
 ## Roll back stable
 
@@ -244,10 +261,12 @@ Git for Windows runs these hook files through its bundled shell. The committed
 Publish or shortcut this file:
 
 ```text
-<sharedServerRoot>\public\launch.cmd
+<sharedServerRoot>\public\launch.exe
 ```
 
-Members only double-click it. The PowerShell launcher:
+Members only double-click it. The standalone Windows launcher resolves every
+path from its own location — not the working directory — so launching directly
+from a UNC share works. It:
 
 1. reads `channels/stable.txt`;
 2. verifies the remote SHA-256 manifest;
@@ -255,13 +274,17 @@ Members only double-click it. The PowerShell launcher:
 4. verifies the local copy;
 5. starts the local executable.
 
-Two simultaneous Windows launches coordinate through a process-owned mutex,
-which the OS releases after a crash. A cached stable version is reused. If its
-hashes fail, the launcher removes and recopies it once. Rollback only changes
-`stable.txt`; the launcher reuses an older verified cache.
+Simultaneous launches coordinate through an on-disk installation lock with
+stale-owner detection, on Windows and macOS/Linux alike. A cached stable
+version is reused. If its hashes fail, the launcher removes and recopies it
+once. Rollback only changes `stable.txt`; the launcher reuses an older
+verified cache.
 
-The macOS/Linux launcher rejects Windows-only expressions such as
-`%LOCALAPPDATA%`; configure an absolute local cache path on those platforms.
+The macOS/Linux launcher is the same standalone binary published as `launch`;
+it runs the application in the foreground so output and exit codes reach the
+caller, matching the former shell launcher. Windows-only expressions such as
+`%LOCALAPPDATA%` are rejected on POSIX as undefined environment variables;
+configure an absolute local cache path on those platforms.
 Release verification ignores `.DS_Store`, but every other unlisted file
 invalidates the release or cache.
 

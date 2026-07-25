@@ -2,7 +2,15 @@ import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { gitReleaseCheck, promote, publish, validVersion, verify } from "./logic.js";
+import {
+  bumpVersion,
+  gitReleaseCheck,
+  promote,
+  publish,
+  validVersion,
+  verify,
+  type VersionBump,
+} from "./logic.js";
 import { prepareRelease } from "./prepare-release.js";
 import { publishLauncherBundle } from "./public-launchers.js";
 import {
@@ -11,11 +19,14 @@ import {
   requireRemoteEnvironmentFile,
 } from "./settings.js";
 
+type Bump = VersionBump;
+
 interface CliArguments {
   repo: string;
   settingsArgument: string;
   sourceBranch?: string;
   finalizeToken?: string;
+  bump?: Bump;
   help: boolean;
 }
 
@@ -23,17 +34,29 @@ function parseArguments(args: string[]): CliArguments {
   let repo = process.cwd();
   let settingsArgument = "settings.json";
   let finalizeToken: string | undefined;
+  let bump: Bump | undefined;
   let help = false;
   const positional: string[] = [];
 
   for (let index = 0; index < args.length; index += 1) {
     const value = args[index]!;
-    if (value === "--repo" || value === "--settings" || value === "--finalize") {
+    if (
+      value === "--repo" ||
+      value === "--settings" ||
+      value === "--finalize" ||
+      value === "--bump"
+    ) {
       const optionValue = args[index + 1];
       if (optionValue === undefined) throw new Error(`${value} requires a value`);
       if (value === "--repo") repo = optionValue;
       if (value === "--settings") settingsArgument = optionValue;
       if (value === "--finalize") finalizeToken = optionValue;
+      if (value === "--bump") {
+        if (optionValue !== "major" && optionValue !== "minor" && optionValue !== "patch") {
+          throw new Error("--bump must be major, minor, or patch");
+        }
+        bump = optionValue;
+      }
       index += 1;
     } else if (value === "--help" || value === "-h") {
       help = true;
@@ -45,13 +68,17 @@ function parseArguments(args: string[]): CliArguments {
   }
 
   if (positional.length > 1 || (finalizeToken !== undefined && positional.length > 0)) {
-    throw new Error("usage: release [LOCAL_SOURCE_BRANCH]");
+    throw new Error("usage: release [LOCAL_SOURCE_BRANCH] [--bump major|minor|patch]");
+  }
+  if (finalizeToken !== undefined && bump !== undefined) {
+    throw new Error("invalid internal release handoff");
   }
   return {
     repo: resolve(repo),
     settingsArgument,
     sourceBranch: positional[0],
     finalizeToken,
+    bump,
     help,
   };
 }
@@ -133,6 +160,25 @@ function packageVersion(repo: string): string {
   return validVersion(parsed.version);
 }
 
+function bumpPackageVersion(repo: string, bump: Bump): string {
+  const packagePath = join(repo, "package.json");
+  const source = readFileSync(packagePath, "utf8");
+  const parsed = JSON.parse(source) as { version?: unknown };
+  if (typeof parsed.version !== "string") throw new Error("package.json version is missing");
+  const next = validVersion(bumpVersion(parsed.version, bump));
+  const replaced = source.replace(
+    `"version": ${JSON.stringify(parsed.version)}`,
+    `"version": ${JSON.stringify(next)}`,
+  );
+  if (replaced === source) {
+    throw new Error("could not update the version field in package.json");
+  }
+  writeFileSync(packagePath, replaced);
+  git(repo, ["add", "package.json"]);
+  git(repo, ["commit", "-m", `chore(release): v${next}`]);
+  return next;
+}
+
 function refCommit(repo: string, ref: string): string | undefined {
   const result = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
     cwd: repo,
@@ -203,6 +249,11 @@ function mergePhase(cli: CliArguments): never {
   requireNoGitOperation(cli.repo);
   requireClean(cli.repo);
 
+  if (cli.bump !== undefined) {
+    const next = bumpPackageVersion(cli.repo, cli.bump);
+    console.log(`bumped package.json version to ${next}`);
+  }
+
   const expectedHead = git(cli.repo, ["rev-parse", "HEAD"]).trim();
   console.log("running distributor tests");
   runPnpmCheck(cli.repo);
@@ -222,6 +273,13 @@ function mergePhase(cli: CliArguments): never {
     ]);
   } finally {
     rmSync(handoff, { force: true });
+  }
+  // The release succeeded; return to the development branch so day-to-day
+  // editing never continues on the allowed branch by accident. Failures above
+  // leave the repo on the allowed branch so bin/release can resume.
+  if (cli.sourceBranch !== undefined && cli.sourceBranch !== settings.release.allowedBranch) {
+    console.log(`switching back to ${cli.sourceBranch}`);
+    runVisible(cli.repo, "git", ["switch", cli.sourceBranch]);
   }
   process.exit(0);
 }
@@ -336,7 +394,7 @@ function finalizePhase(cli: CliArguments): void {
 try {
   const cli = parseArguments(process.argv.slice(2));
   if (cli.help) {
-    console.log("usage: release [LOCAL_SOURCE_BRANCH]");
+    console.log("usage: release [LOCAL_SOURCE_BRANCH] [--bump major|minor|patch]");
   } else if (cli.finalizeToken !== undefined) {
     finalizePhase(cli);
   } else {

@@ -27,7 +27,7 @@ unknown, and unsafe fields.
 
 1. Run `pnpm check` from a clean checkout to catch stale paths and type errors.
 2. `./scripts/mimic-remote-server` (Node 24.18.0) — end-to-end: build/ship
-   v1 and v2, launch via `launcher/launch.sh`, rollback promote, cache
+   v1 and v2, launch via `mimic-remote/public/launch`, rollback promote, cache
    asserts.
 3. Confirm no source or command still references `channel-launch`.
 4. Smoke-test the consumer story: point `app.entry` at a scratch
